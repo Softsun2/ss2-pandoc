@@ -1,0 +1,5 @@
+*** Build
+#+begin_src bash
+  pandoc resume.org -o resume.pdf -t html --pdf-engine weasyprint --css style.css
+#+end_src
+- [ ] flake build output
