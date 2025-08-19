@@ -1,5 +1,10 @@
-*** Build
-#+begin_src bash
-  pandoc resume.org -o resume.pdf -t html --pdf-engine weasyprint --css style.css
-#+end_src
-- [ ] flake build output
+#+startup: indent
+
+* Warning
+~weasyprint~ only partially supports flex and grid displays.
+
+* Additional
+- [ ] flake build
+  - install fonts with flake to avoid dependence on system state
+- [ ] spell check (ispell)
+- [ ] conditional templates
