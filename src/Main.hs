@@ -12,23 +12,18 @@ import Text.Pandoc.PDF
 import Text.Pandoc.Walk
 import Text.Parsec
 import Text.Parsec.Text (Parser)
+import Data.Char (isSpace)
 
--- notes:
--- newtype Meta = Meta { Meta -> Map Text MetaValue
--- unMeta :: M.Map Text MetaValue }
--- data Pandoc = Pandoc Meta [Block]
---               deriving (Pandoc -> Pandoc -> Bool
-
--- user defined meta data
-many1Till :: Parser a -> Parser b -> Parser [a]
-many1Till p end = (:) <$> p <*> manyTill p end
-
+-- user defined template variables
 pUserVariable :: Parser (Text, Text)
-pUserVariable = pre *> ((,) <$> key <*> value)
+pUserVariable = pre *> ((,) <$> (key <* colon) <*> value) <* eof
   where
-    pre = string "#+" *> many space
-    key = Data.Text.pack <$> many1Till anyChar (try $ char ':')
-    value = Data.Text.pack <$> (many space *> many1Till anyChar eof)
+    trim = flip (<*) $ spaces
+    pre = trim $ string "#+"
+    key = Data.Text.pack <$> (trim $ many1 letter)
+    notSpace = satisfy $ not . isSpace
+    value = Data.Text.pack . unwords <$> (many1 (trim $ many1 notSpace))
+    colon = trim $ char ':'
 
 qUserVariables :: Block -> [(Text, Text)]
 qUserVariables (RawBlock _ text) =
