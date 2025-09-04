@@ -32,7 +32,17 @@ qUserVariables (RawBlock _ text) =
     _ -> []
 qUserVariables _ = []
 
--- typsetting
+-- typesetting
+ragRule :: Int -> Block -> Block
+ragRule ragLen (Plain is) = Plain . snd $ Prelude.foldr f (0, []) is
+  where
+    nbsp = RawInline (Format "html") "&nbsp;"
+    unbreakSpace i (c, agg) = ( c + 1
+                              , (if c < ragLen - 1 then nbsp else i) : agg )
+    f :: Inline -> (Int, [Inline]) -> (Int, [Inline])
+    f i | i == Space || i == SoftBreak = unbreakSpace i
+        | otherwise = \(c, agg) -> (c, i : agg)
+ragRule _ b = b
 
 -- pandoc config
 makeContext :: [(Text, Text)] -> Context Text
@@ -53,10 +63,13 @@ getTemplateOrError = either (error . show) id
 makePDF' :: WriterOptions -> Pandoc -> PandocIO (Either ByteString ByteString)
 makePDF' = makePDF "weasyprint" [] writeHtml5String
 
+toDoc :: Text -> PandocIO Pandoc
+toDoc = (<$>) (walk $ ragRule 3) . readOrg def
+
 main :: IO ()
 main = do
   template <- runIOorExplode getTemplateOrError
-  doc <- T.readFile "resume.org" >>= runIOorExplode . readOrg def
+  doc <- T.readFile "resume.org" >>= runIOorExplode . toDoc
   let userVariables = makeContext $ query qUserVariables doc
   pdfResult <- runIOorExplode $
     makePDF' (writerOptions template userVariables) doc
