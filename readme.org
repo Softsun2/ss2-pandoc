@@ -1,10 +1,13 @@
 #+startup: indent
 
-* Warning
-~weasyprint~ only partially supports flex and grid displays.
+Personal pandoc configuration, used to typeset org documents. Converts
+an input org document to a pdf using template: =template.html= and
+styling: =styles.css=.
 
-* Additional
-- [ ] flake build
-  - install fonts with flake to avoid dependence on system state
-- [ ] spell check (ispell)
-- [ ] conditional templates
+[[https://orgmode.org/worg/org-syntax.html#Keywords][Org keywords]] define custom template variables. Maximum rag length is
+set to 3 words. See [[file:src/Main.hs][Main.hs]] for configuration.
+
+~Usage: ss2-pandoc [-h] [in-org-file out-pdf-file]~
+
+Note: the pdf engine used is =weasyprint=, =weasyprint= only supports
+a subset of css rules.

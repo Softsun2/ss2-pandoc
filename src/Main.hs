@@ -2,17 +2,19 @@
 
 module Main where
 
-import Data.ByteString.Lazy as BL
-import Data.Map.Strict (fromList)
-import Data.Text (Text, pack)
-import Data.Text.IO as T
-import Text.DocTemplates.Internal (Context, toContext)
-import Text.Pandoc
-import Text.Pandoc.PDF
-import Text.Pandoc.Walk
-import Text.Parsec
-import Text.Parsec.Text (Parser)
-import Data.Char (isSpace)
+import qualified Data.ByteString.Lazy as BL
+import           Data.Char (isSpace)
+import           Data.Map.Strict (fromList)
+import           Data.Text (Text, pack)
+import qualified Data.Text.IO as T
+import           System.Environment
+import           System.Exit
+import           Text.DocTemplates.Internal (Context, toContext)
+import           Text.Pandoc
+import           Text.Pandoc.PDF
+import           Text.Pandoc.Walk
+import           Text.Parsec
+import           Text.Parsec.Text (Parser)
 
 -- user defined template variables
 pUserVariable :: Parser (Text, Text)
@@ -20,9 +22,9 @@ pUserVariable = pre *> ((,) <$> (key <* colon) <*> value) <* eof
   where
     trim = flip (<*) $ spaces
     pre = trim $ string "#+"
-    key = Data.Text.pack <$> (trim $ many1 letter)
+    key = pack <$> (trim $ many1 letter)
     notSpace = satisfy $ not . isSpace
-    value = Data.Text.pack . unwords <$> (many1 (trim $ many1 notSpace))
+    value = pack . unwords <$> (many1 (trim $ many1 notSpace))
     colon = trim $ char ':'
 
 qUserVariables :: Block -> [(Text, Text)]
@@ -34,7 +36,7 @@ qUserVariables _ = []
 
 -- typesetting
 ragRule :: Int -> Block -> Block
-ragRule ragLen (Plain is) = Plain . snd $ Prelude.foldr f (0, []) is
+ragRule ragLen (Plain is) = Plain . snd $ foldr f (0, []) is
   where
     nbsp = RawInline (Format "html") "&nbsp;"
     unbreakSpace i (c, agg) = ( c + 1
@@ -44,33 +46,44 @@ ragRule ragLen (Plain is) = Plain . snd $ Prelude.foldr f (0, []) is
         | otherwise = \(c, agg) -> (c, i : agg)
 ragRule _ b = b
 
+wRagRule :: Block -> Block
+wRagRule = ragRule 3
+
 -- pandoc config
 makeContext :: [(Text, Text)] -> Context Text
 makeContext = toContext . fromList
 
-writerOptions :: Template Text -> Context Text -> WriterOptions
-writerOptions template userVariables =
+makeWriterOptions :: Template Text -> Context Text -> WriterOptions
+makeWriterOptions template userVariables =
   def { writerTemplate = Just template
       , writerVariables = makeContext [("css", "style.css")] <> userVariables
       , writerSectionDivs = True }
 
 -- IO
-getTemplateOrError :: (PandocMonad m) => m (Template Text)
-getTemplateOrError = either (error . show) id
+getTemplate' :: (PandocMonad m) => m (Template Text)
+getTemplate' = either (error . show) id
   <$> (getTemplate "template.html"
        >>= (runWithDefaultPartials . compileTemplate ""))
 
-makePDF' :: WriterOptions -> Pandoc -> PandocIO (Either ByteString ByteString)
+makePDF' :: WriterOptions
+         -> Pandoc
+         -> PandocIO (Either BL.ByteString BL.ByteString)
 makePDF' = makePDF "weasyprint" [] writeHtml5String
 
-toDoc :: Text -> PandocIO Pandoc
-toDoc = (<$>) (walk $ ragRule 3) . readOrg def
+parseArgs :: [String] -> IO [String]
+parseArgs as | as == [] || as == ["-h"] || length as /= 2 = usage >> exit
+             | otherwise = return as
+  where
+    usage = putStrLn "Usage: ss2-pandoc [-h] [in-org-file out-pdf-file]"
+    exit = exitWith ExitSuccess
 
 main :: IO ()
 main = do
-  template <- runIOorExplode getTemplateOrError
-  doc <- T.readFile "resume.org" >>= runIOorExplode . toDoc
+  [inOrg, outPdf] <- getArgs >>= parseArgs
+  template <- runIOorExplode getTemplate'
+  doc <- T.readFile inOrg >>= runIOorExplode . readOrg def
   let userVariables = makeContext $ query qUserVariables doc
-  pdfResult <- runIOorExplode $
-    makePDF' (writerOptions template userVariables) doc
-  either (BL.putStr) (BL.writeFile "resume.pdf") pdfResult
+      writerOptions = makeWriterOptions template userVariables
+      doc' = walk wRagRule doc
+  pdfResult <- runIOorExplode $ makePDF' writerOptions doc'
+  either (BL.putStr) (BL.writeFile outPdf) pdfResult
