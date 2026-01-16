@@ -14,6 +14,7 @@
       };
       devShells.aarch64-darwin.default = pkgs.mkShell {
         inputsFrom = [ self.packages.aarch64-darwin.default.env ];
+        packages = with pkgs; [ pandoc ];
       };
     };
 }
